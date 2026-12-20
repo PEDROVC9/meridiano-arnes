@@ -1,0 +1,26 @@
+# Finales de línea. Esto no es cosmético: decide si el gancho se ejecuta.
+#
+# Sin esto, en Windows git guarda los ficheros de texto con CRLF, y un guión de
+# shell con CRLF falla al ejecutarse con "bad interpreter: /bin/sh^M". El gancho
+# de pre-commit dejaría de ejecutarse SIN decir nada, que es la peor forma de
+# que falle una comprobación: en silencio y pareciendo que pasó.
+#
+# Ahora funciona porque el fichero se escribió con LF. El problema aparecería el
+# día que alguien clonara el repositorio, que es cuando ya nadie se acuerda.
+
+# Normaliza a LF dentro del repositorio y deja que git decida en el disco.
+* text=auto
+
+# Los guiones de shell SIEMPRE con LF, en el repositorio y en el disco.
+.githooks/* text eol=lf
+*.sh        text eol=lf
+
+# PowerShell en Windows va con CRLF.
+*.ps1 text eol=crlf
+
+# Binarios: que git no los toque ni intente mezclarlos.
+*.gz  binary
+*.zip binary
+*.pdf binary
+*.png binary
+*.xlsx binary

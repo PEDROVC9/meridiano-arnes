@@ -1,0 +1,20 @@
+# Arnés de validación — dependencias
+#
+# Cotas inferiores, no versiones fijadas. Las versiones exactas con las que
+# pasaron las pruebas están en requirements.lock.txt, y es ese fichero el que
+# instala la integración continua: una actualización silenciosa de scipy es un
+# cambio sin auditar, y una CI que instala "lo último" avisa del fallo el día
+# que ya está dentro.
+
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+
+# Desarrollo
+pytest>=8.0
+
+# Contraste del DSR contra una implementación independiente.
+# No es una dependencia de ejecución: el arnés no la importa nunca.
+# tests/test_contraste_purgedcv.py se salta solo si no está instalada, pero
+# entonces el PSR, el DSR y el MinTRL se quedan sin verificación externa.
+purgedcv>=0.1.11

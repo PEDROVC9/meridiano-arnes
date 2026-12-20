@@ -1,0 +1,86 @@
+#!/bin/sh
+# Gancho de pre-commit de MERIDIANO.
+#
+# Vive aqui y no en .git/hooks/ para que viaje con el proyecto: los ganchos de
+# .git/hooks no se versionan y se pierden en cuanto alguien clona o reinicia el
+# repositorio. Se activa con:
+#
+#   git config core.hooksPath .githooks
+#
+# Hace dos cosas, en este orden:
+#   1. Impide que entre al historial algo que nunca debe entrar (claves, datos
+#      crudos). Esto va PRIMERO porque un secreto commiteado no se arregla
+#      borrandolo despues: queda en el historial para siempre.
+#   2. Ejecuta tools/comprobar.py, que es la unica definicion de "verde".
+#
+# Se puede saltar con --no-verify. Si lo haces, que sea una decision y no una
+# costumbre: en dos dias este proyecto encontro cinco fallos en su propio codigo
+# de verificacion, y cuatro los encontro una comprobacion automatica.
+
+set -eu
+
+RAIZ="$(git rev-parse --show-toplevel)"
+cd "$RAIZ"
+
+rojo() { printf '\033[31m%s\033[0m\n' "$1" 2>/dev/null || printf '%s\n' "$1"; }
+
+# --- 1. Lo que nunca debe entrar al historial -----------------------------
+ESTANCADOS="$(git diff --cached --name-only --diff-filter=ACM)"
+
+PROHIBIDOS=""
+for f in $ESTANCADOS; do
+    case "$f" in
+        .env|.env.*|*/.env|*.key|*.pem|*.p12|*.pfx|secrets/*|*/secrets/*)
+            PROHIBIDOS="$PROHIBIDOS  $f (credencial)
+" ;;
+        data/raw/*)
+            PROHIBIDOS="$PROHIBIDOS  $f (dato crudo: pesado, inmutable y no se versiona)
+" ;;
+        .venv/*|*/__pycache__/*)
+            PROHIBIDOS="$PROHIBIDOS  $f (entorno o cache)
+" ;;
+    esac
+done
+
+if [ -n "$PROHIBIDOS" ]; then
+    rojo "COMMIT BLOQUEADO: hay ficheros que no deben entrar al historial."
+    printf '%s' "$PROHIBIDOS"
+    echo "Quitalos del indice:  git restore --staged <fichero>"
+    echo "Un secreto en el historial no se arregla borrandolo en el commit"
+    echo "siguiente: hay que reescribir el historial y rotar la credencial."
+    exit 1
+fi
+
+# Una clave privada pegada dentro de un fichero cualquiera. Se busca solo este
+# patron, que no aparece en prosa: buscar 'api_key' daria positivo en la propia
+# documentacion del proyecto, que habla de claves constantemente.
+#
+# La clase de caracter en PRIV[A]TE no es un adorno: sin ella el patron se
+# encuentra a si mismo en este fichero, y el gancho bloqueaba todo commit
+# diciendo que habia una clave privada. Lo hizo la primera vez que se probo, y
+# ademas tapo el fallo que se estaba comprobando. Un detector que se detecta a
+# si mismo no detecta nada.
+if git diff --cached -U0 | grep -q -- "-----BEGIN .*PRIV[A]TE KEY-----"; then
+    rojo "COMMIT BLOQUEADO: hay una clave privada en el contenido estancado."
+    echo "Quitala, y rota esa clave: si ha estado en el disco en claro,"
+    echo "considerala comprometida."
+    exit 1
+fi
+
+# --- 2. La unica definicion de verde --------------------------------------
+if [ -x ".venv/Scripts/python.exe" ]; then
+    PY=".venv/Scripts/python.exe"
+elif [ -x ".venv/bin/python" ]; then
+    PY=".venv/bin/python"
+else
+    rojo "No encuentro el entorno del proyecto (.venv)."
+    echo "Recrealo:  python -m venv .venv"
+    echo "           .venv/Scripts/python.exe -m pip install -r requirements.lock.txt"
+    exit 1
+fi
+
+PYTHONIOENCODING=utf-8 "$PY" tools/comprobar.py || {
+    rojo "COMMIT BLOQUEADO: las comprobaciones no pasan."
+    echo "Arreglalo, o salta el gancho a proposito con --no-verify."
+    exit 1
+}
