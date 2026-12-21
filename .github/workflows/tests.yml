@@ -1,0 +1,44 @@
+# The harness's tests, on every push and every proposed change.
+#
+# It runs on Windows and on Linux deliberately. The harness does floating-point
+# arithmetic with numpy and scipy, and the two platforms do not always agree on
+# the last bit: an invariant checked on only one of them is not checked.
+#
+# It installs from requirements.lock.txt, not requirements.txt: a silent scipy
+# upgrade is an unaudited change, and continuous integration that installs "the
+# latest" reports the breakage on the day it is already inside.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: ${{ matrix.so }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.so }}
+    strategy:
+      fail-fast: false        # if one fails I still want to see the other
+      matrix:
+        so: [ubuntu-latest, windows-latest]
+        python: ['3.13']
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Install the exact versions from the lock file
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock.txt
+      - name: Check the dependencies are consistent
+        run: python -m pip check
+      - name: The one definition of green
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/comprobar.py
